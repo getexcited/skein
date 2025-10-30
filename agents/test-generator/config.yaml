@@ -1,0 +1,45 @@
+agent:
+  name: "test-generator"
+  description: "Generates comprehensive unit tests for code"
+  version: "1.0.0"
+
+model:
+  provider: "anthropic"
+  name: "claude-sonnet-4.5"
+  temperature: 0.5
+  max_tokens: 8192
+
+redis:
+  queue_name: "test_generation_tasks"
+  result_queue: "test_generation_results"
+  poll_interval: 1  # seconds
+
+prompts:
+  system: "./prompts/system.md"
+  task_template: "./prompts/task.md"
+
+test_frameworks:
+  python: ["pytest", "unittest"]
+  javascript: ["jest", "mocha"]
+  typescript: ["jest", "vitest"]
+  java: ["junit", "testng"]
+  go: ["testing"]
+  rust: ["cargo test"]
+
+test_coverage:
+  target_percentage: 80
+  include_edge_cases: true
+  include_error_cases: true
+  include_integration_tests: false
+
+output_format:
+  type: "code"
+  include_imports: true
+  include_fixtures: true
+  include_comments: true
+
+metrics:
+  enabled: true
+  track_processing_time: true
+  track_token_usage: true
+  track_cost: true

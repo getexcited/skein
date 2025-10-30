@@ -1,0 +1,160 @@
+# Prometheus Alert Rules for Goose Multi-Agent Factory
+
+groups:
+  - name: agent_alerts
+    interval: 30s
+    rules:
+      # High error rate alert
+      - alert: HighAgentErrorRate
+        expr: |
+          (
+            rate(agent_errors_total[5m])
+            /
+            rate(agent_tasks_processed_total[5m])
+          ) > 0.1
+        for: 5m
+        labels:
+          severity: warning
+          component: agent
+        annotations:
+          summary: "High error rate for {{ $labels.agent_type }}"
+          description: "Agent {{ $labels.agent_type }} has error rate above 10% (current: {{ $value | humanizePercentage }})"
+
+      # Queue backlog alert
+      - alert: QueueBacklogHigh
+        expr: redis_queue_length > 100
+        for: 10m
+        labels:
+          severity: warning
+          component: queue
+        annotations:
+          summary: "Queue {{ $labels.queue_name }} has high backlog"
+          description: "Queue {{ $labels.queue_name }} has {{ $value }} tasks pending for over 10 minutes"
+
+      # Slow task processing
+      - alert: SlowTaskProcessing
+        expr: |
+          histogram_quantile(0.95,
+            rate(agent_task_duration_seconds_bucket[5m])
+          ) > 60
+        for: 5m
+        labels:
+          severity: warning
+          component: agent
+        annotations:
+          summary: "Slow task processing for {{ $labels.agent_type }}"
+          description: "95th percentile task duration is {{ $value }}s (threshold: 60s)"
+
+      # High API costs
+      - alert: HighAPICosts
+        expr: |
+          increase(agent_cost_usd_total[1h]) > 10
+        labels:
+          severity: info
+          component: billing
+        annotations:
+          summary: "High API costs for {{ $labels.agent_type }}"
+          description: "API costs exceeded $10 in the last hour (current: ${{ $value }})"
+
+      # Daily budget exceeded
+      - alert: DailyBudgetExceeded
+        expr: |
+          sum(increase(agent_cost_usd_total[24h])) > 100
+        labels:
+          severity: critical
+          component: billing
+        annotations:
+          summary: "Daily API budget exceeded"
+          description: "Total API costs in last 24h: ${{ $value }} (budget: $100)"
+
+      # Agent not processing tasks
+      - alert: AgentNotProcessing
+        expr: |
+          rate(agent_tasks_processed_total[5m]) == 0
+          and
+          redis_queue_length > 0
+        for: 5m
+        labels:
+          severity: critical
+          component: agent
+        annotations:
+          summary: "Agent {{ $labels.agent_type }} not processing tasks"
+          description: "Agent has queue backlog but hasn't processed tasks in 5 minutes"
+
+      # Coordinator down
+      - alert: CoordinatorDown
+        expr: up{job="coordinator"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          component: coordinator
+        annotations:
+          summary: "Coordinator service is down"
+          description: "Coordinator has been down for more than 1 minute"
+
+      # Agent down
+      - alert: AgentDown
+        expr: up{job=~".*-agent"} == 0
+        for: 2m
+        labels:
+          severity: warning
+          component: agent
+        annotations:
+          summary: "Agent service {{ $labels.job }} is down"
+          description: "Agent {{ $labels.job }} has been down for more than 2 minutes"
+
+  - name: performance_alerts
+    interval: 60s
+    rules:
+      # High memory usage
+      - alert: HighMemoryUsage
+        expr: |
+          (
+            container_memory_usage_bytes
+            /
+            container_spec_memory_limit_bytes
+          ) > 0.9
+        for: 5m
+        labels:
+          severity: warning
+          component: infrastructure
+        annotations:
+          summary: "High memory usage for {{ $labels.container_name }}"
+          description: "Memory usage is at {{ $value | humanizePercentage }} of limit"
+
+      # High CPU usage
+      - alert: HighCPUUsage
+        expr: |
+          rate(container_cpu_usage_seconds_total[5m]) > 0.8
+        for: 5m
+        labels:
+          severity: warning
+          component: infrastructure
+        annotations:
+          summary: "High CPU usage for {{ $labels.container_name }}"
+          description: "CPU usage is consistently high ({{ $value | humanizePercentage }})"
+
+  - name: redis_alerts
+    interval: 30s
+    rules:
+      # Redis connection issues
+      - alert: RedisConnectionFailed
+        expr: redis_up == 0
+        for: 1m
+        labels:
+          severity: critical
+          component: redis
+        annotations:
+          summary: "Redis connection failed"
+          description: "Cannot connect to Redis for more than 1 minute"
+
+      # Dead letter queue growing
+      - alert: DeadLetterQueueGrowing
+        expr: |
+          increase(redis_queue_length{queue_name="dead_letter_queue"}[1h]) > 10
+        labels:
+          severity: warning
+          component: queue
+        annotations:
+          summary: "Dead letter queue is growing"
+          description: "DLQ increased by {{ $value }} tasks in the last hour"

@@ -1,0 +1,157 @@
+{
+  "dashboard": {
+    "title": "Goose Agent Factory - Overview",
+    "tags": ["goose", "agents", "overview"],
+    "timezone": "browser",
+    "schemaVersion": 16,
+    "version": 1,
+    "refresh": "10s",
+    "panels": [
+      {
+        "id": 1,
+        "title": "Total Tasks Processed",
+        "type": "stat",
+        "gridPos": {"x": 0, "y": 0, "w": 6, "h": 4},
+        "targets": [
+          {
+            "expr": "sum(agent_tasks_processed_total)",
+            "legendFormat": "Total Tasks"
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "title": "Success Rate",
+        "type": "gauge",
+        "gridPos": {"x": 6, "y": 0, "w": 6, "h": 4},
+        "targets": [
+          {
+            "expr": "sum(rate(agent_tasks_processed_total{status=\"success\"}[5m])) / sum(rate(agent_tasks_processed_total[5m])) * 100",
+            "legendFormat": "Success %"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "percent",
+            "min": 0,
+            "max": 100,
+            "thresholds": {
+              "steps": [
+                {"value": 0, "color": "red"},
+                {"value": 80, "color": "yellow"},
+                {"value": 95, "color": "green"}
+              ]
+            }
+          }
+        }
+      },
+      {
+        "id": 3,
+        "title": "Queue Lengths",
+        "type": "graph",
+        "gridPos": {"x": 12, "y": 0, "w": 12, "h": 8},
+        "targets": [
+          {
+            "expr": "redis_queue_length",
+            "legendFormat": "{{queue_name}}"
+          }
+        ],
+        "yaxes": [
+          {"format": "short", "label": "Tasks in Queue"}
+        ]
+      },
+      {
+        "id": 4,
+        "title": "Tasks per Agent Type",
+        "type": "graph",
+        "gridPos": {"x": 0, "y": 4, "w": 12, "h": 8},
+        "targets": [
+          {
+            "expr": "rate(agent_tasks_processed_total[5m])",
+            "legendFormat": "{{agent_type}} - {{status}}"
+          }
+        ],
+        "yaxes": [
+          {"format": "ops", "label": "Tasks/sec"}
+        ]
+      },
+      {
+        "id": 5,
+        "title": "Task Duration (p95)",
+        "type": "graph",
+        "gridPos": {"x": 0, "y": 12, "w": 12, "h": 8},
+        "targets": [
+          {
+            "expr": "histogram_quantile(0.95, rate(agent_task_duration_seconds_bucket[5m]))",
+            "legendFormat": "{{agent_type}} p95"
+          },
+          {
+            "expr": "histogram_quantile(0.50, rate(agent_task_duration_seconds_bucket[5m]))",
+            "legendFormat": "{{agent_type}} median"
+          }
+        ],
+        "yaxes": [
+          {"format": "s", "label": "Duration"}
+        ]
+      },
+      {
+        "id": 6,
+        "title": "API Cost (Hourly)",
+        "type": "graph",
+        "gridPos": {"x": 12, "y": 12, "w": 12, "h": 8},
+        "targets": [
+          {
+            "expr": "increase(agent_cost_usd_total[1h])",
+            "legendFormat": "{{agent_type}}"
+          }
+        ],
+        "yaxes": [
+          {"format": "currencyUSD", "label": "Cost"}
+        ]
+      },
+      {
+        "id": 7,
+        "title": "Error Rate by Agent",
+        "type": "graph",
+        "gridPos": {"x": 0, "y": 20, "w": 12, "h": 8},
+        "targets": [
+          {
+            "expr": "rate(agent_errors_total[5m])",
+            "legendFormat": "{{agent_type}} - {{error_type}}"
+          }
+        ],
+        "yaxes": [
+          {"format": "ops", "label": "Errors/sec"}
+        ]
+      },
+      {
+        "id": 8,
+        "title": "Token Usage",
+        "type": "graph",
+        "gridPos": {"x": 12, "y": 20, "w": 12, "h": 8},
+        "targets": [
+          {
+            "expr": "rate(agent_tokens_used_total[5m])",
+            "legendFormat": "{{agent_type}} - {{token_type}}"
+          }
+        ],
+        "yaxes": [
+          {"format": "short", "label": "Tokens/sec"}
+        ]
+      },
+      {
+        "id": 9,
+        "title": "System Health",
+        "type": "table",
+        "gridPos": {"x": 0, "y": 28, "w": 24, "h": 6},
+        "targets": [
+          {
+            "expr": "up",
+            "format": "table",
+            "instant": true
+          }
+        ]
+      }
+    ]
+  }
+}

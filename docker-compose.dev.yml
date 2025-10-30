@@ -1,0 +1,55 @@
+version: '3.8'
+
+# Development overrides for local development
+services:
+  coordinator:
+    build:
+      context: ./coordinator
+      dockerfile: Dockerfile
+      target: development
+    environment:
+      - DEV_AUTO_RELOAD=true
+      - DEV_DEBUG_MODE=true
+    volumes:
+      - ./coordinator:/app
+    command: uvicorn app:app --host 0.0.0.0 --port 8080 --reload
+
+  code-reviewer:
+    build:
+      context: ./agents/code-reviewer
+      dockerfile: Dockerfile
+      target: development
+    volumes:
+      - ./agents/code-reviewer:/app
+      - ./examples:/examples
+
+  test-generator:
+    build:
+      context: ./agents/test-generator
+      dockerfile: Dockerfile
+      target: development
+    volumes:
+      - ./agents/test-generator:/app
+      - ./examples:/examples
+
+  documentation-writer:
+    build:
+      context: ./agents/documentation-writer
+      dockerfile: Dockerfile
+      target: development
+    volumes:
+      - ./agents/documentation-writer:/app
+      - ./examples:/examples
+
+  # Redis Commander for easy Redis debugging
+  redis-commander:
+    image: rediscommander/redis-commander:latest
+    container_name: goose-factory-redis-commander
+    environment:
+      - REDIS_HOSTS=local:redis:6379:0:${REDIS_PASSWORD}
+    ports:
+      - "8081:8081"
+    networks:
+      - goose-factory
+    depends_on:
+      - redis

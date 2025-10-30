@@ -1,0 +1,67 @@
+# Prometheus Configuration for Goose Multi-Agent Factory
+
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  external_labels:
+    cluster: 'goose-factory'
+    environment: 'production'
+
+# Alertmanager configuration (optional)
+# alerting:
+#   alertmanagers:
+#     - static_configs:
+#         - targets:
+#           - alertmanager:9093
+
+# Load rules once and periodically evaluate them
+rule_files:
+  - "alerts.yml"
+
+# Scrape configurations
+scrape_configs:
+  # Coordinator service metrics
+  - job_name: 'coordinator'
+    static_configs:
+      - targets: ['coordinator:8080']
+    metrics_path: '/api/v1/metrics'
+    scrape_interval: 10s
+    scrape_timeout: 5s
+
+  # Code Reviewer agents
+  - job_name: 'code-reviewer-agent'
+    static_configs:
+      - targets:
+          - 'code-reviewer:8000'
+    scrape_interval: 15s
+    scrape_timeout: 5s
+
+  # Test Generator agents
+  - job_name: 'test-generator-agent'
+    static_configs:
+      - targets:
+          - 'test-generator:8000'
+    scrape_interval: 15s
+    scrape_timeout: 5s
+
+  # Documentation Writer agents
+  - job_name: 'documentation-writer-agent'
+    static_configs:
+      - targets:
+          - 'documentation-writer:8000'
+    scrape_interval: 15s
+    scrape_timeout: 5s
+
+  # Redis exporter (if we add it later)
+  # - job_name: 'redis'
+  #   static_configs:
+  #     - targets: ['redis-exporter:9121']
+
+  # Prometheus self-monitoring
+  - job_name: 'prometheus'
+    static_configs:
+      - targets: ['localhost:9090']
+
+# Remote write configuration (for long-term storage, optional)
+# remote_write:
+#   - url: "http://remote-storage:9009/api/v1/push"

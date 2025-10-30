@@ -1,0 +1,298 @@
+version: '3.8'
+
+services:
+  # ===========================================
+  # Redis - Task Queue and Coordination
+  # ===========================================
+  redis:
+    image: redis:7-alpine
+    container_name: goose-factory-redis
+    command: >
+      redis-server
+      --requirepass ${REDIS_PASSWORD}
+      --maxmemory ${REDIS_MAX_MEMORY:-2gb}
+      --maxmemory-policy ${REDIS_MAX_MEMORY_POLICY:-allkeys-lru}
+      --save 900 1
+      --save 300 10
+      --save 60 10000
+      --appendonly yes
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    networks:
+      - goose-factory
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD}", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 2G
+        reservations:
+          cpus: '0.25'
+          memory: 512M
+    restart: unless-stopped
+
+  # ===========================================
+  # Coordinator - Central Orchestration Service
+  # ===========================================
+  coordinator:
+    build:
+      context: ./coordinator
+      dockerfile: Dockerfile
+    container_name: goose-factory-coordinator
+    environment:
+      - REDIS_HOST=${REDIS_HOST:-redis}
+      - REDIS_PORT=${REDIS_PORT:-6379}
+      - REDIS_PASSWORD=${REDIS_PASSWORD}
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
+      - COORDINATOR_PORT=${COORDINATOR_PORT:-8080}
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+      - TASK_TIMEOUT_SECONDS=${TASK_TIMEOUT_SECONDS:-300}
+      - TASK_MAX_RETRIES=${TASK_MAX_RETRIES:-3}
+      - COST_TRACKING_ENABLED=${COST_TRACKING_ENABLED:-true}
+      - COST_PER_1M_INPUT_TOKENS=${COST_PER_1M_INPUT_TOKENS:-3.00}
+      - COST_PER_1M_OUTPUT_TOKENS=${COST_PER_1M_OUTPUT_TOKENS:-15.00}
+    ports:
+      - "${COORDINATOR_PORT:-8080}:8080"
+    volumes:
+      - ./coordinator:/app
+      - coordinator-logs:/var/log/coordinator
+    networks:
+      - goose-factory
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 1G
+        reservations:
+          cpus: '0.5'
+          memory: 512M
+    restart: unless-stopped
+
+  # ===========================================
+  # Agent: Code Reviewer
+  # ===========================================
+  code-reviewer:
+    build:
+      context: ./agents/code-reviewer
+      dockerfile: Dockerfile
+    environment:
+      - REDIS_HOST=${REDIS_HOST:-redis}
+      - REDIS_PORT=${REDIS_PORT:-6379}
+      - REDIS_PASSWORD=${REDIS_PASSWORD}
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
+      - AGENT_TYPE=code-reviewer
+      - AGENT_MODEL=${CODE_REVIEWER_MODEL:-claude-sonnet-4.5}
+      - AGENT_TEMPERATURE=${CODE_REVIEWER_TEMPERATURE:-0.7}
+      - AGENT_MAX_TOKENS=${CODE_REVIEWER_MAX_TOKENS:-4096}
+      - TASK_QUEUE=${CODE_REVIEWER_QUEUE:-code_review_tasks}
+      - RESULT_QUEUE=code_review_results
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+      - AGENT_POLL_INTERVAL=${AGENT_POLL_INTERVAL_SECONDS:-1}
+    volumes:
+      - agent-workspace:/workspace
+      - ./agents/code-reviewer:/app
+    networks:
+      - goose-factory
+    depends_on:
+      redis:
+        condition: service_healthy
+      coordinator:
+        condition: service_healthy
+    deploy:
+      replicas: ${CODE_REVIEWER_REPLICAS:-2}
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 2G
+        reservations:
+          cpus: '0.5'
+          memory: 1G
+    restart: unless-stopped
+
+  # ===========================================
+  # Agent: Test Generator
+  # ===========================================
+  test-generator:
+    build:
+      context: ./agents/test-generator
+      dockerfile: Dockerfile
+    environment:
+      - REDIS_HOST=${REDIS_HOST:-redis}
+      - REDIS_PORT=${REDIS_PORT:-6379}
+      - REDIS_PASSWORD=${REDIS_PASSWORD}
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
+      - AGENT_TYPE=test-generator
+      - AGENT_MODEL=${TEST_GENERATOR_MODEL:-claude-sonnet-4.5}
+      - AGENT_TEMPERATURE=${TEST_GENERATOR_TEMPERATURE:-0.5}
+      - AGENT_MAX_TOKENS=${TEST_GENERATOR_MAX_TOKENS:-8192}
+      - TASK_QUEUE=${TEST_GENERATOR_QUEUE:-test_generation_tasks}
+      - RESULT_QUEUE=test_generation_results
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+      - AGENT_POLL_INTERVAL=${AGENT_POLL_INTERVAL_SECONDS:-1}
+    volumes:
+      - agent-workspace:/workspace
+      - ./agents/test-generator:/app
+    networks:
+      - goose-factory
+    depends_on:
+      redis:
+        condition: service_healthy
+      coordinator:
+        condition: service_healthy
+    deploy:
+      replicas: ${TEST_GENERATOR_REPLICAS:-1}
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 2G
+        reservations:
+          cpus: '0.5'
+          memory: 1G
+    restart: unless-stopped
+
+  # ===========================================
+  # Agent: Documentation Writer
+  # ===========================================
+  documentation-writer:
+    build:
+      context: ./agents/documentation-writer
+      dockerfile: Dockerfile
+    environment:
+      - REDIS_HOST=${REDIS_HOST:-redis}
+      - REDIS_PORT=${REDIS_PORT:-6379}
+      - REDIS_PASSWORD=${REDIS_PASSWORD}
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
+      - AGENT_TYPE=documentation-writer
+      - AGENT_MODEL=${DOC_WRITER_MODEL:-claude-sonnet-4.5}
+      - AGENT_TEMPERATURE=${DOC_WRITER_TEMPERATURE:-0.3}
+      - AGENT_MAX_TOKENS=${DOC_WRITER_MAX_TOKENS:-4096}
+      - TASK_QUEUE=${DOC_WRITER_QUEUE:-documentation_tasks}
+      - RESULT_QUEUE=documentation_results
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+      - AGENT_POLL_INTERVAL=${AGENT_POLL_INTERVAL_SECONDS:-1}
+    volumes:
+      - agent-workspace:/workspace
+      - ./agents/documentation-writer:/app
+    networks:
+      - goose-factory
+    depends_on:
+      redis:
+        condition: service_healthy
+      coordinator:
+        condition: service_healthy
+    deploy:
+      replicas: ${DOC_WRITER_REPLICAS:-1}
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 2G
+        reservations:
+          cpus: '0.5'
+          memory: 1G
+    restart: unless-stopped
+
+  # ===========================================
+  # Prometheus - Metrics Collection
+  # ===========================================
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: goose-factory-prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--storage.tsdb.retention.time=${PROMETHEUS_RETENTION:-15d}'
+      - '--web.console.libraries=/usr/share/prometheus/console_libraries'
+      - '--web.console.templates=/usr/share/prometheus/consoles'
+    ports:
+      - "${PROMETHEUS_PORT:-9090}:9090"
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus-data:/prometheus
+    networks:
+      - goose-factory
+    depends_on:
+      - coordinator
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:9090/-/healthy"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 1G
+    restart: unless-stopped
+
+  # ===========================================
+  # Grafana - Visualization and Dashboards
+  # ===========================================
+  grafana:
+    image: grafana/grafana:latest
+    container_name: goose-factory-grafana
+    environment:
+      - GF_SECURITY_ADMIN_USER=${GRAFANA_ADMIN_USER:-admin}
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:-admin}
+      - GF_USERS_ALLOW_SIGN_UP=false
+      - GF_SERVER_ROOT_URL=http://localhost:3000
+      - GF_INSTALL_PLUGINS=redis-datasource
+    ports:
+      - "${GRAFANA_PORT:-3000}:3000"
+    volumes:
+      - ./monitoring/grafana/datasources.yml:/etc/grafana/provisioning/datasources/datasources.yml:ro
+      - ./monitoring/grafana/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    networks:
+      - goose-factory
+    depends_on:
+      - prometheus
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:3000/api/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 512M
+    restart: unless-stopped
+
+# ===========================================
+# Networks
+# ===========================================
+networks:
+  goose-factory:
+    driver: bridge
+    name: ${DOCKER_NETWORK:-goose-factory-network}
+
+# ===========================================
+# Volumes
+# ===========================================
+volumes:
+  redis-data:
+    driver: local
+  coordinator-logs:
+    driver: local
+  agent-workspace:
+    driver: local
+  prometheus-data:
+    driver: local
+  grafana-data:
+    driver: local

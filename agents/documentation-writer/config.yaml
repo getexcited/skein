@@ -1,0 +1,44 @@
+agent:
+  name: "documentation-writer"
+  description: "Creates and updates technical documentation"
+  version: "1.0.0"
+
+model:
+  provider: "anthropic"
+  name: "claude-sonnet-4.5"
+  temperature: 0.3
+  max_tokens: 4096
+
+redis:
+  queue_name: "documentation_tasks"
+  result_queue: "documentation_results"
+  poll_interval: 1  # seconds
+
+prompts:
+  system: "./prompts/system.md"
+  task_template: "./prompts/task.md"
+
+documentation_types:
+  - api_reference
+  - user_guide
+  - technical_specification
+  - readme
+  - inline_code_comments
+  - architecture_documentation
+
+output_format:
+  format: "markdown"
+  include_toc: true
+  include_examples: true
+  include_diagrams: false
+
+style_guide:
+  tone: "professional"
+  audience: "developers"
+  detail_level: "comprehensive"
+
+metrics:
+  enabled: true
+  track_processing_time: true
+  track_token_usage: true
+  track_cost: true
